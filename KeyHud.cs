@@ -35,6 +35,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
+using System.Text;
 using Rhino;
 using Rhino.Commands;
 using Rhino.Display;
@@ -103,11 +104,16 @@ namespace KeyHud
             OptionToggle oActive = new OptionToggle(HudSettings.ActiveViewOnly, "AllViews", "ActiveOnly");
             OptionToggle oMods = new OptionToggle(HudSettings.ShowModifiers, "Hide", "Show");
             OptionToggle oChain = new OptionToggle(HudSettings.Chain, "Off", "On");
+            OptionToggle oPersist = new OptionToggle(HudSettings.Persistent, "Fade", "StayUntilNextKey");
+            OptionToggle oSpecial = new OptionToggle(HudSettings.SpecialKeys, "Hide", "Show");
+            OptionToggle oBg = new OptionToggle(HudSettings.Background, "Off", "On");
+            OptionToggle oGlow = new OptionToggle(HudSettings.Glow, "Off", "On");
             OptionInteger oSize = new OptionInteger(HudSettings.FontSize, 10, 120);
             OptionInteger oHold = new OptionInteger(HudSettings.HoldMs, 100, 10000);
             OptionInteger oFade = new OptionInteger(HudSettings.FadeMs, 0, 5000);
             OptionInteger oOpacity = new OptionInteger(HudSettings.OpacityPct, 10, 100);
-            OptionInteger oMargin = new OptionInteger(HudSettings.Margin, 0, 600);
+            OptionInteger oMarginX = new OptionInteger(HudSettings.MarginX, 0, 2000);
+            OptionInteger oMarginY = new OptionInteger(HudSettings.MarginY, 0, 2000);
             OptionInteger oChainMax = new OptionInteger(HudSettings.ChainMax, 1, 24);
 
             GetOption go = new GetOption();
@@ -117,13 +123,19 @@ namespace KeyHud
             go.AddOptionToggle("Enabled", ref oEnabled);
             int posIdx = go.AddOptionList("Position", HudSettings.PositionNames, HudSettings.Position);
             int fontIdx = go.AddOptionList("Font", HudSettings.FontOptionNames, HudSettings.FontIndex);
+            int colorIdx = go.AddOptionList("Color", HudSettings.ColorOptionNames, HudSettings.ColorIndex);
             go.AddOptionInteger("Size", ref oSize);
+            go.AddOptionToggle("Glow", ref oGlow);
+            go.AddOptionToggle("Background", ref oBg);
+            go.AddOptionInteger("OpacityPercent", ref oOpacity);
+            go.AddOptionInteger("MarginX", ref oMarginX);
+            go.AddOptionInteger("MarginY", ref oMarginY);
             go.AddOptionInteger("HoldMs", ref oHold);
             go.AddOptionInteger("FadeMs", ref oFade);
-            go.AddOptionInteger("OpacityPercent", ref oOpacity);
-            go.AddOptionInteger("Margin", ref oMargin);
+            go.AddOptionToggle("Persistent", ref oPersist);
             go.AddOptionToggle("Views", ref oActive);
             go.AddOptionToggle("Modifiers", ref oMods);
+            go.AddOptionToggle("SpecialKeys", ref oSpecial);
             go.AddOptionToggle("Chain", ref oChain);
             go.AddOptionInteger("ChainMax", ref oChainMax);
 
@@ -138,21 +150,28 @@ namespace KeyHud
                     HudSettings.Position = go.Option().CurrentListOptionIndex;
                 else if (idx == fontIdx)
                     HudSettings.FontIndex = go.Option().CurrentListOptionIndex;
+                else if (idx == colorIdx)
+                    HudSettings.ColorIndex = go.Option().CurrentListOptionIndex;
 
                 HudSettings.Enabled = oEnabled.CurrentValue;
                 HudSettings.ActiveViewOnly = oActive.CurrentValue;
                 HudSettings.ShowModifiers = oMods.CurrentValue;
                 HudSettings.Chain = oChain.CurrentValue;
+                HudSettings.Persistent = oPersist.CurrentValue;
+                HudSettings.SpecialKeys = oSpecial.CurrentValue;
+                HudSettings.Background = oBg.CurrentValue;
+                HudSettings.Glow = oGlow.CurrentValue;
                 HudSettings.FontSize = oSize.CurrentValue;
                 HudSettings.HoldMs = oHold.CurrentValue;
                 HudSettings.FadeMs = oFade.CurrentValue;
                 HudSettings.OpacityPct = oOpacity.CurrentValue;
-                HudSettings.Margin = oMargin.CurrentValue;
+                HudSettings.MarginX = oMarginX.CurrentValue;
+                HudSettings.MarginY = oMarginY.CurrentValue;
                 HudSettings.ChainMax = oChainMax.CurrentValue;
                 HudSettings.Version++;
 
                 KeyHudEngine.Apply();
-                KeyHudEngine.Flash("A"); // live preview
+                KeyHudEngine.Flash("Aa1!"); // live preview
             }
 
             HudSettings.Save();
@@ -169,15 +188,21 @@ namespace KeyHud
         public static bool ActiveViewOnly = true;
         public static bool ShowModifiers = true;
         public static bool Chain = false;
-        public static int Position = 0;      // index into PositionNames
-        public static int FontIndex = 0;     // index into FontNames
-        public static int FontSize = 24;     // pixels
-        public static int HoldMs = 700;      // fully visible time
-        public static int FadeMs = 450;      // fade-out time
-        public static int Margin = 60;       // distance from viewport edge, px
-        public static int OpacityPct = 78;   // pill background opacity
-        public static int ChainMax = 8;      // max chars when Chain is on
-        public static int Version = 0;       // bumped on change -> bitmap cache rebuild
+        public static bool Persistent = false;   // true = stays until the next key (no fade)
+        public static bool SpecialKeys = true;   // Space, Enter, Esc, arrows, F1..F12 ...
+        public static bool Background = false;   // pill behind the text (off = text only)
+        public static bool Glow = true;          // soft cute glow around the letters
+        public static int ColorIndex = 0;        // index into TextColors / GlowColors
+        public static int Position = 2;          // index into PositionNames (2 = BottomRight)
+        public static int FontIndex = 0;         // index into FontNames
+        public static int FontSize = 26;         // pixels
+        public static int HoldMs = 700;          // fully visible time
+        public static int FadeMs = 450;          // fade-out time
+        public static int MarginX = 12;          // distance from left/right edge, px
+        public static int MarginY = 22;          // distance from top/bottom edge, px
+        public static int OpacityPct = 50;       // overall HUD opacity
+        public static int ChainMax = 8;          // max chars when Chain is on
+        public static int Version = 0;           // bumped on change -> bitmap cache rebuild
 
         public static readonly string[] PositionNames = new string[]
         {
@@ -187,12 +212,31 @@ namespace KeyHud
 
         public static readonly string[] FontNames = new string[]
         {
-            "Segoe UI", "Consolas", "Calibri", "Arial"
+            "Segoe UI", "Consolas", "Calibri", "Arial", "Khmer UI", "Comic Sans MS"
         };
 
         public static readonly string[] FontOptionNames = new string[]
         {
-            "SegoeUI", "Consolas", "Calibri", "Arial"
+            "SegoeUI", "Consolas", "Calibri", "Arial", "KhmerUI", "ComicSans"
+        };
+
+        public static readonly string[] ColorOptionNames = new string[]
+        {
+            "Cyan", "Blue", "Green", "Orange", "White"
+        };
+
+        public static readonly Color[] TextColors = new Color[]
+        {
+            Color.FromArgb(190, 245, 255), Color.FromArgb(200, 222, 255),
+            Color.FromArgb(200, 255, 215), Color.FromArgb(255, 226, 190),
+            Color.FromArgb(255, 255, 255)
+        };
+
+        public static readonly Color[] GlowColors = new Color[]
+        {
+            Color.FromArgb(0, 200, 255), Color.FromArgb(40, 110, 255),
+            Color.FromArgb(40, 220, 110), Color.FromArgb(255, 140, 30),
+            Color.FromArgb(120, 170, 255)
         };
 
         private static int Clamp(int v, int lo, int hi)
@@ -202,6 +246,8 @@ namespace KeyHud
             return v;
         }
 
+        // NOTE: Position / margins / opacity use new "V2" keys so values saved by
+        // the first build do not override the new defaults.
         public static void Load()
         {
             PersistentSettings s = KeyHudPlugIn.Instance.Settings;
@@ -209,13 +255,19 @@ namespace KeyHud
             ActiveViewOnly = s.GetBool("ActiveViewOnly", ActiveViewOnly);
             ShowModifiers = s.GetBool("ShowModifiers", ShowModifiers);
             Chain = s.GetBool("Chain", Chain);
-            Position = Clamp(s.GetInteger("Position", Position), 0, PositionNames.Length - 1);
+            Persistent = s.GetBool("Persistent", Persistent);
+            SpecialKeys = s.GetBool("SpecialKeys", SpecialKeys);
+            Background = s.GetBool("BackgroundV2", Background);
+            Glow = s.GetBool("GlowV2", Glow);
+            ColorIndex = Clamp(s.GetInteger("ColorIndexV3", ColorIndex), 0, TextColors.Length - 1);
+            Position = Clamp(s.GetInteger("PositionV2", Position), 0, PositionNames.Length - 1);
             FontIndex = Clamp(s.GetInteger("FontIndex", FontIndex), 0, FontNames.Length - 1);
-            FontSize = Clamp(s.GetInteger("FontSize", FontSize), 10, 120);
+            FontSize = Clamp(s.GetInteger("FontSizeV2", FontSize), 10, 120);
             HoldMs = Clamp(s.GetInteger("HoldMs", HoldMs), 100, 10000);
             FadeMs = Clamp(s.GetInteger("FadeMs", FadeMs), 0, 5000);
-            Margin = Clamp(s.GetInteger("Margin", Margin), 0, 600);
-            OpacityPct = Clamp(s.GetInteger("OpacityPct", OpacityPct), 10, 100);
+            MarginX = Clamp(s.GetInteger("MarginXV2", MarginX), 0, 2000);
+            MarginY = Clamp(s.GetInteger("MarginYV2", MarginY), 0, 2000);
+            OpacityPct = Clamp(s.GetInteger("OpacityV2", OpacityPct), 10, 100);
             ChainMax = Clamp(s.GetInteger("ChainMax", ChainMax), 1, 24);
         }
 
@@ -226,13 +278,19 @@ namespace KeyHud
             s.SetBool("ActiveViewOnly", ActiveViewOnly);
             s.SetBool("ShowModifiers", ShowModifiers);
             s.SetBool("Chain", Chain);
-            s.SetInteger("Position", Position);
+            s.SetBool("Persistent", Persistent);
+            s.SetBool("SpecialKeys", SpecialKeys);
+            s.SetBool("BackgroundV2", Background);
+            s.SetBool("GlowV2", Glow);
+            s.SetInteger("ColorIndexV3", ColorIndex);
+            s.SetInteger("PositionV2", Position);
             s.SetInteger("FontIndex", FontIndex);
-            s.SetInteger("FontSize", FontSize);
+            s.SetInteger("FontSizeV2", FontSize);
             s.SetInteger("HoldMs", HoldMs);
             s.SetInteger("FadeMs", FadeMs);
-            s.SetInteger("Margin", Margin);
-            s.SetInteger("OpacityPct", OpacityPct);
+            s.SetInteger("MarginXV2", MarginX);
+            s.SetInteger("MarginYV2", MarginY);
+            s.SetInteger("OpacityV2", OpacityPct);
             s.SetInteger("ChainMax", ChainMax);
         }
     }
@@ -264,6 +322,18 @@ namespace KeyHud
 
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentThreadId();
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetKeyboardState(byte[] lpKeyState);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetKeyboardLayout(uint idThread);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int ToUnicodeEx(uint wVirtKey, uint wScanCode, byte[] lpKeyState,
+            [Out, MarshalAs(UnmanagedType.LPWStr, SizeConst = 8)] StringBuilder pwszBuff,
+            int cchBuff, uint wFlags, IntPtr dwhkl);
 
         // ---- state ----
         private static HookProc _hookProc;   // keep delegate alive
@@ -367,8 +437,9 @@ namespace KeyHud
                     if (!released)
                     {
                         int vk = wParam.ToInt32();
-                        if (vk >= 0x41 && vk <= 0x5A) // A..Z
-                            OnLetter((char)vk, repeat);
+                        string label = KeyLabel(vk, l);
+                        if (label != null)
+                            OnKey(label, repeat);
                     }
                 }
                 catch (Exception)
@@ -380,7 +451,56 @@ namespace KeyHud
             return CallNextHookEx(_hook, nCode, wParam, lParam);
         }
 
-        private static void OnLetter(char c, bool repeat)
+        // Converts a virtual key into the text to show: real characters from the
+        // active keyboard layout (letters, digits, symbols, Khmer ...) or a
+        // name for special keys. Returns null for keys we ignore.
+        private static string KeyLabel(int vk, uint lParam)
+        {
+            // pure modifier / lock keys: ignore
+            if (vk == 0x10 || vk == 0x11 || vk == 0x12 || (vk >= 0xA0 && vk <= 0xA5) ||
+                vk == 0x5B || vk == 0x5C || vk == 0x14 || vk == 0x90 || vk == 0x91)
+                return null;
+
+            // named keys
+            string name = null;
+            switch (vk)
+            {
+                case 0x20: name = "Space"; break;
+                case 0x0D: name = "Enter"; break;
+                case 0x08: name = "Backspace"; break;
+                case 0x09: name = "Tab"; break;
+                case 0x1B: name = "Esc"; break;
+                case 0x2E: name = "Del"; break;
+                case 0x2D: name = "Ins"; break;
+                case 0x24: name = "Home"; break;
+                case 0x23: name = "End"; break;
+                case 0x21: name = "PgUp"; break;
+                case 0x22: name = "PgDn"; break;
+                case 0x25: name = "\u2190"; break; // left arrow
+                case 0x26: name = "\u2191"; break; // up arrow
+                case 0x27: name = "\u2192"; break; // right arrow
+                case 0x28: name = "\u2193"; break; // down arrow
+            }
+            if (vk >= 0x70 && vk <= 0x7B) name = "F" + (vk - 0x6F).ToString();
+            if (name != null)
+                return HudSettings.SpecialKeys ? name : null;
+
+            // printable characters via the current keyboard layout
+            byte[] ks = new byte[256];
+            if (!GetKeyboardState(ks)) return null;
+            // remove Ctrl/Alt so Ctrl+A does not become a control character
+            ks[0x11] = 0; ks[0x12] = 0; ks[0xA2] = 0; ks[0xA3] = 0; ks[0xA4] = 0; ks[0xA5] = 0;
+
+            StringBuilder sb = new StringBuilder(8);
+            uint scan = (lParam >> 16) & 0xFF;
+            int n = ToUnicodeEx((uint)vk, scan, ks, sb, 8, 4, GetKeyboardLayout(0));
+            if (n <= 0) return null; // dead key or no character
+            string res = sb.ToString(0, n);
+            if (res.Length == 1 && char.IsControl(res[0])) return null;
+            return res;
+        }
+
+        private static void OnKey(string c, bool repeat)
         {
             bool ctrl = (GetKeyState(0x11) & 0x8000) != 0;
             bool alt = (GetKeyState(0x12) & 0x8000) != 0;
@@ -388,6 +508,7 @@ namespace KeyHud
             long now = _clock.ElapsedMilliseconds;
             string text;
             bool chain = false;
+            if ((ctrl || alt) && c.Length == 1) c = c.ToUpperInvariant();
 
             if ((ctrl || alt) && HudSettings.ShowModifiers)
             {
@@ -401,14 +522,14 @@ namespace KeyHud
                 else if (_visible && _isChain && (now - _lastKeyMs) < HudSettings.HoldMs)
                     text = _text + c;
                 else
-                    text = c.ToString();
+                    text = c;
 
                 if (text.Length > HudSettings.ChainMax)
                     text = text.Substring(text.Length - HudSettings.ChainMax);
             }
             else
             {
-                text = c.ToString();
+                text = c;
             }
 
             _lastKeyMs = now;
@@ -436,6 +557,7 @@ namespace KeyHud
         public static double CurrentAlpha()
         {
             if (!_visible) return 0.0;
+            if (HudSettings.Persistent) return 1.0;
             long el = _clock.ElapsedMilliseconds - _startMs;
             if (el <= HudSettings.HoldMs) return 1.0;
             if (HudSettings.FadeMs <= 0) return 0.0;
@@ -447,6 +569,16 @@ namespace KeyHud
 
         private static void OnTick(object sender, EventArgs e)
         {
+            if (HudSettings.Persistent && _visible)
+            {
+                if (_dirty)
+                {
+                    _dirty = false;
+                    RedrawViews();
+                }
+                return;
+            }
+
             double a = CurrentAlpha();
             if (a <= 0.0)
             {
@@ -545,36 +677,64 @@ namespace KeyHud
             if (!KeyHudEngine.TryGetBitmap(step, out bmp, out size)) return;
 
             Size vp = e.Viewport.Size;
-            int m = HudSettings.Margin;
-            int x, y;
+            int pad = PillRenderer.Pad();
+            int cw = size.Width - 2 * pad;    // content (text) box, without glow padding
+            int ch = size.Height - 2 * pad;
+            int mx = HudSettings.MarginX;
+            int my = HudSettings.MarginY;
+            int cx, cy;
 
             switch (HudSettings.Position)
             {
-                case 1: x = m; y = vp.Height - size.Height - m; break;                          // BottomLeft
-                case 2: x = vp.Width - size.Width - m; y = vp.Height - size.Height - m; break;  // BottomRight
-                case 3: x = (vp.Width - size.Width) / 2; y = m; break;                          // TopCenter
-                case 4: x = m; y = m; break;                                                    // TopLeft
-                case 5: x = vp.Width - size.Width - m; y = m; break;                            // TopRight
-                case 6: x = (vp.Width - size.Width) / 2; y = (vp.Height - size.Height) / 2; break; // Center
-                default: x = (vp.Width - size.Width) / 2; y = vp.Height - size.Height - m; break;  // BottomCenter
+                case 1: cx = mx; cy = vp.Height - ch - my; break;                       // BottomLeft
+                case 2: cx = vp.Width - cw - mx; cy = vp.Height - ch - my; break;       // BottomRight
+                case 3: cx = (vp.Width - cw) / 2; cy = my; break;                       // TopCenter
+                case 4: cx = mx; cy = my; break;                                        // TopLeft
+                case 5: cx = vp.Width - cw - mx; cy = my; break;                        // TopRight
+                case 6: cx = (vp.Width - cw) / 2; cy = (vp.Height - ch) / 2; break;     // Center
+                default: cx = (vp.Width - cw) / 2; cy = vp.Height - ch - my; break;     // BottomCenter
             }
+
+            int x = cx - pad;
+            int y = cy - pad;
 
             e.Display.DrawBitmap(bmp, x, y);
         }
     }
 
     // -----------------------------------------------------------------
-    //  GDI+ renderer: anti-aliased rounded pill + border + soft shadow
+    //  GDI+ renderer: crisp text + soft glow (+ optional pill background)
     // -----------------------------------------------------------------
     internal static class PillRenderer
     {
+        // transparent padding around the text so the glow / shadow is not clipped
+        public static int Pad()
+        {
+            return Math.Max(6, (int)(HudSettings.FontSize * 0.6f));
+        }
+
+        private static Font MakeFont(string name, float px)
+        {
+            try
+            {
+                return new Font(name, px, FontStyle.Bold, GraphicsUnit.Pixel);
+            }
+            catch (ArgumentException)
+            {
+                return new Font(name, px, FontStyle.Regular, GraphicsUnit.Pixel);
+            }
+        }
+
         public static Bitmap Render(string text, float alpha)
         {
             float fontPx = HudSettings.FontSize;
             string fontName = HudSettings.FontNames[HudSettings.FontIndex];
-            int shadow = Math.Max(4, (int)(fontPx * 0.35f));
+            int pad = Pad();
+            float a = alpha * (HudSettings.OpacityPct / 100f);
+            Color textColor = HudSettings.TextColors[HudSettings.ColorIndex];
+            Color glowColor = HudSettings.GlowColors[HudSettings.ColorIndex];
 
-            using (Font font = new Font(fontName, fontPx, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (Font font = MakeFont(fontName, fontPx))
             using (StringFormat fmt = new StringFormat(StringFormat.GenericTypographic))
             {
                 fmt.Alignment = StringAlignment.Center;
@@ -589,14 +749,19 @@ namespace KeyHud
                     ts = pg.MeasureString(text, font, 4096, fmt);
                 }
 
-                float padX = fontPx * 0.60f;
-                float padY = fontPx * 0.38f;
-                int pillW = (int)Math.Ceiling(ts.Width + padX * 2f);
-                int pillH = (int)Math.Ceiling(ts.Height + padY * 2f);
-                if (pillW < pillH) pillW = pillH; // single letters get a balanced shape
+                float padX = 0f, padY = 0f;
+                if (HudSettings.Background)
+                {
+                    padX = fontPx * 0.60f;
+                    padY = fontPx * 0.38f;
+                }
 
-                int bw = pillW + shadow * 2;
-                int bh = pillH + shadow * 2;
+                int cw = (int)Math.Ceiling(ts.Width + padX * 2f);
+                int ch = (int)Math.Ceiling(ts.Height + padY * 2f);
+                if (HudSettings.Background && cw < ch) cw = ch;
+
+                int bw = cw + pad * 2;
+                int bh = ch + pad * 2;
                 Bitmap bmp = new Bitmap(bw, bh, PixelFormat.Format32bppArgb);
 
                 using (Graphics g = Graphics.FromImage(bmp))
@@ -607,48 +772,110 @@ namespace KeyHud
                     g.CompositingQuality = CompositingQuality.HighQuality;
                     g.TextRenderingHint = TextRenderingHint.AntiAlias; // grayscale AA is correct on a transparent surface
 
-                    RectangleF r = new RectangleF(shadow, shadow, pillW, pillH);
-                    float radius = pillH * 0.30f;
+                    RectangleF r = new RectangleF(pad, pad, cw, ch);
 
-                    // soft shadow: stacked translucent rounded rects
-                    int layerAlpha = (int)(9f * alpha);
-                    if (layerAlpha > 0)
+                    if (HudSettings.Background)
+                        DrawPill(g, r, pad, a);
+
+                    if (HudSettings.Glow)
+                        DrawGlow(g, text, font, r, fmt, glowColor, a, bw, bh);
+
+                    // very light dark shadow keeps text readable on bright backgrounds
+                    RectangleF sr = new RectangleF(r.X + 0.8f, r.Y + 1.2f, r.Width, r.Height);
+                    using (SolidBrush sb = new SolidBrush(Color.FromArgb((int)(255f * a * 0.30f), 0, 0, 0)))
                     {
-                        for (int i = shadow; i >= 1; i--)
-                        {
-                            RectangleF sr = new RectangleF(r.X - i, r.Y - i + 1.5f, r.Width + 2 * i, r.Height + 2 * i);
-                            using (GraphicsPath sp = RoundRect(sr, radius + i))
-                            using (SolidBrush sb = new SolidBrush(Color.FromArgb(layerAlpha, 0, 0, 0)))
-                            {
-                                g.FillPath(sb, sp);
-                            }
-                        }
+                        g.DrawString(text, font, sb, sr, fmt);
                     }
 
-                    // body: subtle vertical gradient
-                    int bgA = (int)(255f * (HudSettings.OpacityPct / 100f) * alpha);
-                    using (GraphicsPath body = RoundRect(r, radius))
-                    using (LinearGradientBrush lg = new LinearGradientBrush(
-                        r, Color.FromArgb(bgA, 40, 43, 50), Color.FromArgb(bgA, 22, 24, 29), 90f))
-                    {
-                        g.FillPath(lg, body);
-                    }
-
-                    // hairline border (half-pixel inset keeps it crisp)
-                    RectangleF br = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1f, r.Height - 1f);
-                    using (GraphicsPath bp = RoundRect(br, radius))
-                    using (Pen pen = new Pen(Color.FromArgb((int)(255f * alpha * 0.22f), 255, 255, 255), 1f))
-                    {
-                        g.DrawPath(pen, bp);
-                    }
-
-                    // text
-                    using (SolidBrush tb = new SolidBrush(Color.FromArgb((int)(255f * alpha), 245, 246, 248)))
+                    // main letters
+                    using (SolidBrush tb = new SolidBrush(Color.FromArgb((int)(255f * a), textColor)))
                     {
                         g.DrawString(text, font, tb, r, fmt);
                     }
                 }
                 return bmp;
+            }
+        }
+
+        // Glow: draw the letters (thick outline + fill) on a 1/4-size bitmap, then
+        // stretch it back up with bicubic interpolation = cheap, soft blur.
+        private static void DrawGlow(Graphics g, string text, Font font, RectangleF r,
+            StringFormat fmt, Color glow, float a, int bw, int bh)
+        {
+            const float k = 0.25f;
+            int sw = Math.Max(2, (int)Math.Ceiling(bw * k));
+            int sh = Math.Max(2, (int)Math.Ceiling(bh * k));
+
+            using (Bitmap small = new Bitmap(sw, sh, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics sg = Graphics.FromImage(small))
+                using (GraphicsPath gp = new GraphicsPath())
+                {
+                    sg.Clear(Color.Transparent);
+                    sg.SmoothingMode = SmoothingMode.AntiAlias;
+                    RectangleF sr = new RectangleF(r.X * k, r.Y * k, r.Width * k, r.Height * k);
+                    gp.AddString(text, font.FontFamily, (int)font.Style, font.Size * k, sr, fmt);
+                    using (Pen pen = new Pen(Color.FromArgb(170, glow), 2.6f))
+                    using (SolidBrush fb = new SolidBrush(Color.FromArgb(255, glow)))
+                    {
+                        pen.LineJoin = LineJoin.Round;
+                        sg.DrawPath(pen, gp);
+                        sg.FillPath(fb, gp);
+                    }
+                }
+
+                ColorMatrix cm = new ColorMatrix();
+                cm.Matrix33 = Math.Min(1f, a * 0.85f);
+                using (ImageAttributes ia = new ImageAttributes())
+                {
+                    ia.SetColorMatrix(cm, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
+                    ia.SetWrapMode(WrapMode.TileFlipXY);
+
+                    InterpolationMode oldMode = g.InterpolationMode;
+                    PixelOffsetMode oldPix = g.PixelOffsetMode;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    Rectangle dest = new Rectangle(0, 0, bw, bh);
+                    for (int pass = 0; pass < 2; pass++) // two passes = stronger glow
+                        g.DrawImage(small, dest, 0, 0, sw, sh, GraphicsUnit.Pixel, ia);
+                    g.InterpolationMode = oldMode;
+                    g.PixelOffsetMode = oldPix;
+                }
+            }
+        }
+
+        // Optional pill (Background = On): soft shadow + gradient body + hairline border
+        private static void DrawPill(Graphics g, RectangleF r, int shadow, float a)
+        {
+            float radius = r.Height * 0.30f;
+
+            int layerAlpha = (int)(9f * a);
+            if (layerAlpha > 0)
+            {
+                for (int i = shadow; i >= 1; i--)
+                {
+                    RectangleF sr = new RectangleF(r.X - i, r.Y - i + 1.5f, r.Width + 2 * i, r.Height + 2 * i);
+                    using (GraphicsPath sp = RoundRect(sr, radius + i))
+                    using (SolidBrush sb = new SolidBrush(Color.FromArgb(layerAlpha, 0, 0, 0)))
+                    {
+                        g.FillPath(sb, sp);
+                    }
+                }
+            }
+
+            int bgA = (int)(255f * a);
+            using (GraphicsPath body = RoundRect(r, radius))
+            using (LinearGradientBrush lg = new LinearGradientBrush(
+                r, Color.FromArgb(bgA, 40, 43, 50), Color.FromArgb(bgA, 22, 24, 29), 90f))
+            {
+                g.FillPath(lg, body);
+            }
+
+            RectangleF br = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1f, r.Height - 1f);
+            using (GraphicsPath bp = RoundRect(br, radius))
+            using (Pen pen = new Pen(Color.FromArgb((int)(255f * a * 0.22f), 255, 255, 255), 1f))
+            {
+                g.DrawPath(pen, bp);
             }
         }
 
